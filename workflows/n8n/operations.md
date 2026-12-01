@@ -21,7 +21,7 @@ The status command reads the next fire time from n8n's durable scheduler, plus r
 
 ## Approve an exact draft
 
-Use the private Hermes chat for company review. Run `/flatscout show Peenya inquiry 7` with the correct ID. Return the displayed code when approving. The company group can suggest listings but cannot authorize or dispatch. Use `outreach edit ID FILE` for revised text; `--email`, `--phone` or `--portal` changes the destination. The next review code covers the exact saved channel, recipient and body.
+For company review, open a private chat with the dedicated Peenya bot, tap **Start**, and run `/outreach show 7` with the correct inquiry ID. Use `/outreach approve 7 CODE` with the displayed code. Use `outreach edit ID FILE` on the CLI for revised text. `--email`, `--phone` or `--portal` changes the destination. The next review code covers the exact saved channel, recipient and body.
 
 ```fish
 .venv/bin/python -m flatscout outreach list

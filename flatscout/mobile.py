@@ -114,7 +114,7 @@ def property_card(connection, campaign_id, listing_id, destination=None, *, tele
              f"Outreach: {status}" + (f" · Reply: {reply['state'].replace('_', ' ')}" if reply else ""), ""]
     if row["contact_channels"] and not group:
         lines.append("Advertised contact: " + ", ".join(clean(channel, 100) for channel in row["contact_channels"][:2]))
-    links = [("Original listing / photos" if group else "Original listing / contact", row["source_url"]),
+    links = [("Original listing" if group else "Original listing / contact", row["source_url"]),
              *place_links(row, intel, destination)]
     if intel:
         links.extend((clean(link.label), link.url) for link in intel.media

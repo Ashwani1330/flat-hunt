@@ -30,8 +30,8 @@ This command sends the card text. The test album was sent separately through Tel
 
 Run `init` on existing databases once to add the outreach and enrichment tables.
 
-1. Ask private Hermes to show an inquiry. It shows the recipient, channel, body, and review code. Discovery queues new eligible Peenya listings for review.
-2. After review, send `/flatscout approve Peenya inquiry 7 REVIEW_CODE` with the actual inquiry ID and displayed code. Editing the draft, channel or recipient requires another approval.
+1. Open the dedicated Peenya bot in a private chat and tap **Start**. Use `/outreach show 7` with the inquiry ID to see the recipient, channel, body and review code. Discovery queues new eligible Peenya listings for review.
+2. After review, send `/outreach approve 7 REVIEW_CODE` with the actual inquiry ID and displayed code. Editing the draft, channel or recipient requires another approval.
 3. Open the listing and use the portal's contact action. Tell Hermes the inquiry ID and confirmation after a successful send. `outreach record-send` stores that reference.
 4. Share the reply with Hermes and confirm the proposed record changes. `outreach reply INQUIRY_ID FILE` imports the reviewed details with a stable message reference and updates the existing listing. It preserves the original observations. The tests demonstrate this path against a temporary database using synthetic replies.
 

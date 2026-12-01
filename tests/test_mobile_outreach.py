@@ -149,16 +149,57 @@ class MobileOutreachTests(unittest.TestCase):
             return command(self.db, CompanyRequest(chat_id=chat_id, sender_id=sender, text=text), -42)
 
         self.assertIn("No properties", ask("list"))
-        self.assertIn("only in the private", ask("shortlist 1", chat_id=-43))
+        self.assertIn("outside the FlatScout access list", ask("shortlist 1", chat_id=-43))
         self.assertIn("Peenya commands", ask("approve 1"))
         self.assertIn("shared shortlist", ask("shortlist 1"))
         self.assertIn("#1", ask("list", sender=44))
-        self.assertIn("[Original listing / photos]", ask("What's the rent for #1?"))
+        self.assertIn("[Original listing]", ask("What's the rent for #1?"))
         self.assertNotIn("owner@example.org", ask("show 1"))
         self.assertIn("saved", ask("submit https://example.org/new?utm_source=telegram"))
         self.assertIn("already", ask("submit https://example.org/new", sender=44))
         self.assertIn("Feedback saved", ask("feedback 1 Looks promising", sender=44))
         self.assertEqual(self.db.execute("SELECT sender_id FROM company_feedback").fetchone()[0], 44)
+
+    def test_flat_details_send_verified_photos_without_a_separate_text_card(self):
+        chat = {"id": -42, "type": "group"}
+        call = Mock()
+        request = CompanyRequest(chat_id=-42, sender_id=33, text="show 1")
+
+        def deliver(db, listing_id):
+            return send_card(db, call, {"chat_id": -42}, listing_id, on_demand=True)
+
+        self.assertIn("No verified property photos", command(self.db, request, -42, deliver))
+        call.assert_not_called()
+        save_intel(self.db, CAMPAIGN, 1, Intel(evidence="Synthetic gallery", media=[
+            {"kind": "photo", "label": "Bedroom", "url": "https://example.org/room.jpg"}
+        ]))
+        call.side_effect = [chat, {"chat": chat, "message_id": 9, "photo": [{"file_id": "synthetic"}]}]
+        self.assertIsNone(command(self.db, request, -42, deliver))
+        self.assertEqual(call.call_args.args, ("sendPhoto",))
+        self.assertIn("₹14,000", call.call_args.kwargs["caption"])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM company_notifications").fetchone()[0], 0)
+
+    def test_only_operator_private_chat_can_review_and_approve(self):
+        record = outreach.queue(self.db, CAMPAIGN, 1)
+        code = record["review_code"]
+
+        def ask(text, chat_id=33, sender=33):
+            request = CompanyRequest(chat_id=chat_id, sender_id=sender, text=text)
+            return command(self.db, request, -42, creator_id=33)
+
+        self.assertIn("Inquiry #1", ask(""))
+        self.assertIn(code, ask("show 1"))
+        self.assertIn(record["body"], ask("show Peenya inquiry 1"))
+        approval = f"approve Peenya inquiry 1 {code}"
+        for scope, sender in ((-42, 33), (44, 44), (33, 44)):
+            self.assertNotIn(code, ask("show 1", scope, sender))
+            self.assertNotIn("approved", ask(approval, scope, sender))
+        self.assertEqual(outreach.inquiry(self.db, CAMPAIGN, 1)["state"], "pending")
+        self.assertIn("review code", ask("approve 1 0000000000000000"))
+        self.assertIn("approved", ask(approval))
+        result = outreach.inquiry(self.db, CAMPAIGN, 1)
+        self.assertEqual(result["state"], "approved")
+        self.assertIsNone(result["sent_at"])
 
     def test_company_alerts_only_include_new_unannounced_listings_and_reviewed_replies(self):
         destination = {"chat_id": -42, "notify_after": "2000-01-01T00:00:00+00:00"}

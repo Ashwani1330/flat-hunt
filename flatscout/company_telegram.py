@@ -14,13 +14,15 @@ from .outreach import now, offer
 
 CAMPAIGN = "peenya_company"
 REPLY_ALERTS = {"positive_reply": "Positive owner response", "visit_requested": "Visit requested · confirm a time"}
+COMPANY_COMMANDS = ["flats", "saved", "flat", "saveflat", "addflat", "feedback"]
+COMPANY_COMMAND_PATTERN = r"^/(?:" + "|".join(COMPANY_COMMANDS) + r")(?=\s|$)"
 
 
-def telegram(token, method, **parameters):
+def telegram(token, method, *, http_timeout=35, **parameters):
     request = Request(f"https://api.telegram.org/bot{token}/{method}",
                       data=json.dumps(parameters).encode(), headers={"Content-Type": "application/json"})
     try:
-        with urlopen(request, timeout=35) as response:
+        with urlopen(request, timeout=http_timeout) as response:
             result = json.load(response)
     except (URLError, OSError, ValueError):
         raise ValueError(f"Telegram could not confirm {method}") from None
@@ -65,13 +67,15 @@ def bind_group(call, bot, owner_id):
     return {"chat_id": chat_id, "creator_id": creator, "bot_id": bot["id"]}
 
 
-def send_card(connection, call, destination, listing_id, event=None):
+def send_card(connection, call, destination, listing_id, event=None, *, on_demand=False):
     chat_id = destination["chat_id"]
     offer(connection, CAMPAIGN, listing_id)
     markup = property_card(connection, CAMPAIGN, listing_id, telegram=True, group=True)
     record = connection.execute("SELECT data FROM property_intel WHERE listing_id=?", (listing_id,)).fetchone()
     photos = [str(media.url) for media in Intel.model_validate_json(record["data"]).media
               if media.kind == "photo"] if record else []
+    if on_demand and not photos:
+        return 0
     if event:
         markup = f"<b>{REPLY_ALERTS[event]}</b>\n{markup}"
     if not photos:
@@ -80,6 +84,10 @@ def send_card(connection, call, destination, listing_id, event=None):
     if photos and len(plain.encode("utf-16-le")) > 2048:
         raise ValueError("Property card exceeds Telegram's photo caption limit")
     private_group(call, chat_id)
+    if on_demand:
+        post_card(call, chat_id, markup, photos)
+        return len(photos)
+
     if event:
         table, keys, parameters = "company_reply_notifications", "chat_id, listing_id, event", (chat_id, listing_id, event)
     else:
@@ -91,6 +99,14 @@ def send_card(connection, call, destination, listing_id, event=None):
             raise ValueError("A delivery already exists for this group and listing. Check Telegram for its outcome.")
 
     # A timeout or crash may follow acceptance. Keep the claim to avoid duplicate sends.
+    message_id = post_card(call, chat_id, markup, photos)
+    with connection:
+        where = " AND ".join(f"{key}=?" for key in keys.split(", "))
+        connection.execute(f"UPDATE {table} SET message_id=? WHERE {where}", (message_id, *parameters))
+    return len(photos)
+
+
+def post_card(call, chat_id, markup, photos):
     if len(photos) > 1:
         media = [{"type": "photo", "media": url} for url in photos]
         media[0].update(caption=markup, parse_mode="HTML")
@@ -104,10 +120,7 @@ def send_card(connection, call, destination, listing_id, event=None):
         item.get("chat", {}).get("id") != chat_id or (photos and not item.get("photo")) for item in sent
     ):
         raise ValueError("Telegram returned an unexpected delivery result")
-    with connection:
-        where = " AND ".join(f"{key}=?" for key in keys.split(", "))
-        connection.execute(f"UPDATE {table} SET message_id=? WHERE {where}", (sent[0]["message_id"], *parameters))
-    return len(photos)
+    return sent[0]["message_id"]
 
 
 def pending_cards(connection, destination):
@@ -152,12 +165,16 @@ def configure_profile(profile, destination):
         "gateway": {"multiplex_profiles": False, "group_sessions_per_user": True},
         "platforms": {"telegram": {
             "enabled": True, "gateway_restart_notification": False, "typing_indicator": False,
-            "extra": {"dm_policy": "disabled", "group_policy": "allowlist",
-                      "group_allow_admin_from": [owner_id], "group_user_allowed_commands": ["flatscout"]},
+            "extra": {"dm_policy": "allowlist", "allow_from": [owner_id], "group_policy": "allowlist",
+                      "disable_link_previews": True,
+                      "group_allow_admin_from": [owner_id],
+                      "group_user_allowed_commands": ["flatscout", *COMPANY_COMMANDS],
+                      "command_menu": {"priority_mode": "replace", "priority": COMPANY_COMMANDS,
+                                       "max_commands": len(COMPANY_COMMANDS)}},
         }},
         "telegram": {"allowed_chats": [chat_id], "group_allowed_chats": [chat_id], "require_mention": True,
                      "observe_unmentioned_group_messages": False, "free_response_chats": [],
-                     "mention_patterns": [], "guest_mode": False},
+                     "mention_patterns": [COMPANY_COMMAND_PATTERN], "guest_mode": False},
         "plugins": {"enabled": ["flatscout-company"]},
         "platform_toolsets": {"telegram": []},
         "memory": {"memory_enabled": False, "user_profile_enabled": False},
