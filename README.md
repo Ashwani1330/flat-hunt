@@ -1,39 +1,46 @@
 # FlatScout
 
-Local rental discovery, shortlisting and approved inquiries. Python 3.12, Pydantic and SQLite.
-
-Search areas, budgets and occupancy requirements are configured per campaign in [`campaigns/`](campaigns/).
+A rental search pipeline that turns scheduled web research into a shortlist you can review from Telegram. AI discovers candidates; Python validates, deduplicates and ranks them, with human approval before outreach.
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    N[n8n trigger] --> W[Local HTTP adapter]
-    W --> C[Codex web discovery]
-    C --> J[Listing JSON]
-    I[Assisted imports] --> J
-    J --> V[Pydantic validation]
-    V --> D[(SQLite)]
-    D --> M[Campaign matching]
-    M --> O[CLI / exports]
-    M --> H[Hermes / Telegram]
+flowchart TB
+    N[n8n · Docker] -->|Authenticated loopback HTTP| W[Python worker]
+    W -->|Noninteractive job| C[Codex CLI · web search]
+    C -->|Structured JSON| V[Pydantic validation]
+    V --> D[(SQLite · listings and history)]
+    D --> M[Python campaign matching]
+    M --> A[Notification service]
+    A --> T[Telegram]
+    T <-->|Commands and responses| H[Hermes gateway · Docker]
+    H <-->|Private Unix socket| I[Python review interface]
+    I <--> D
+    CLI[Local CLI · imports and review] <--> D
 ```
 
-n8n orchestrates; Python owns validation, storage and matching. The discovery agent returns JSON and never writes to the database. Hermes calls the CLI for property cards and inquiry approval.
+Python 3.12 and SQLite form the core. Pydantic is the only direct Python runtime dependency; n8n, Codex and Hermes run as separate processes connected through small, explicit interfaces.
 
-| Code | Responsibility |
-| --- | --- |
-| [`worker.py`](flatscout/worker.py), [`discovery.py`](flatscout/discovery.py) | Authenticated loopback adapter and bounded Codex jobs |
-| [`models.py`](flatscout/models.py) | Campaign and listing validation |
-| [`database.py`](flatscout/database.py) | Atomic ingestion, deduplication and observation history |
-| [`matching.py`](flatscout/matching.py) | Campaign eligibility, ranking and open questions |
-| [`cli.py`](flatscout/cli.py), [`mobile.py`](flatscout/mobile.py), [`outreach.py`](flatscout/outreach.py) | Review, property cards and approved inquiries |
+## How discovery works
 
-Properties can match multiple campaigns; review state and inquiries stay campaign-specific. Exact source identities or normalized URLs deduplicate records. Changed submissions become observations rather than overwriting the original facts.
+1. **n8n triggers a job.** A manual or scheduled workflow posts a campaign, candidate limit and execution key to the [loopback adapter](flatscout/worker.py). The container reaches the host's authenticated CLI through HTTP; AI credentials stay on the host.
+2. **Codex researches.** The [discovery runner](flatscout/discovery.py) launches `codex exec` with live web search and a generated JSON Schema. The job has a timeout, a candidate cap and no shell or database access. It returns source links, evidence, unknowns and access limitations.
+3. **Python saves and matches.** [Pydantic models](flatscout/models.py) validate the result before [atomic SQLite ingestion](flatscout/database.py). Exact source identities and normalized URLs deduplicate records; changed submissions become observations. [Matching](flatscout/matching.py) applies campaign rules and ranks offers with unanswered questions kept visible.
+4. **Results reach Telegram.** A separate [notification service](flatscout/company_interface.py) checks saved matches and reviewed replies, then sends property cards and available photos. SQLite delivery claims prevent automatic repeat posts, including after an uncertain send.
 
-## Quick start
+The workflow execution key reuses a completed result on HTTP retry. A shared lock prevents overlapping discovery jobs. Each run keeps findings, events, counts, limitations and its shortlist under ignored `data/runs/`.
 
-From the repository root, with Python 3.12 and uv installed:
+## Review through chat
+
+The dedicated [Hermes plugin](workflows/hermes/company-plugin/__init__.py) routes supported Telegram commands directly to a [Python interface](flatscout/company_interface.py) over a private Unix socket, without a model turn. Its container has no direct database mount. The plugin and host interface both check chat and sender IDs.
+
+Users can browse, shortlist, suggest links and leave feedback. The operator reviews inquiries privately. [Approval](flatscout/outreach.py) binds the exact recipient, channel and message; edits require fresh approval. Sending is a separate operator action, and reviewed replies update listing facts while retaining history.
+
+Campaign JSON supplies search criteria and communication identity. Listings can match several campaigns while review and outreach state stay campaign-specific. Private datasets use separate database paths and access contexts.
+
+## Run locally
+
+With Python 3.12 and uv installed, from the repository root:
 
 ```fish
 uv sync --locked
@@ -41,23 +48,15 @@ uv run python -m flatscout init
 uv run python -m flatscout list
 ```
 
-Edit the campaign JSON and rerun `init` to reload preferences while preserving listings and review state. The default database is `data/flatscout.sqlite3`.
+This starts the local data workflow. Scheduled discovery and Telegram need their own setup:
 
-Tests:
+- [n8n, Codex login and worker setup](workflows/n8n/README.md)
+- [Telegram gateway and isolated review interface](workflows/hermes/company-group.md)
+- [CLI, imports and data rules](docs/usage.md)
+- [Operations, status and outreach](workflows/n8n/operations.md)
 
 ```fish
 uv run python -m unittest discover -s tests -v
 ```
 
-## Guides
-
-- [CLI usage, imports and data rules](docs/usage.md)
-- [n8n setup and discovery worker](workflows/n8n/README.md)
-- [Daily operations and controlled outreach](workflows/n8n/operations.md)
-- [Hermes, Telegram and inquiry approval](workflows/hermes/README.md)
-
-## Current limits
-
-Scheduled discovery has been verified through n8n, Codex web search, SQLite and Telegram delivery. The host must be running and reachable for scheduled jobs. Authenticated property-site automation and Chrome operation without a live desktop remain unverified.
-
-Availability and occupancy requirements need confirmation. Contacting owners or brokers requires your approval. Real listings, contacts and run artifacts stay in ignored storage; use separate database paths and access contexts for private campaigns.
+Scheduled discovery through Telegram delivery has been verified locally. The host must remain running; authenticated property-site automation and browser operation without a live desktop remain unverified. Source evidence does not confirm current availability.
