@@ -1,0 +1,10 @@
+{
+  "id": "hsr_personal",
+  "name": "HSR Layout — personal accommodation",
+  "purpose": "Personal residential accommodation",
+  "communication_identity": "Personal applicant (name to be configured)",
+  "data_scope": "personal",
+  "target_localities": ["HSR Layout"],
+  "accepted_bhk": [1, 2],
+  "prefer_owner": true
+}

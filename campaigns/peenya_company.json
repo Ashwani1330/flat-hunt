@@ -1,0 +1,11 @@
+{
+  "id": "peenya_company",
+  "name": "Antropi Robotics — Peenya guest accommodation",
+  "purpose": "Guest accommodation for rotating employees visiting the industrial area",
+  "communication_identity": "Antropi Robotics",
+  "data_scope": "company",
+  "target_localities": ["Peenya", "Jalahalli", "Nagasandra", "Dasarahalli", "T Dasarahalli", "Chokkasandra"],
+  "accepted_bhk": [1, 2],
+  "max_rent": 30000,
+  "requires_company_permission": true
+}

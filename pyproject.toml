@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flatscout"
+version = "0.1.0"
+description = "Local, traceable rental discovery for independent search campaigns"
+requires-python = ">=3.12"
+dependencies = ["pydantic>=2.10,<3"]
+
+[project.scripts]
+flatscout = "flatscout.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["flatscout*"]
