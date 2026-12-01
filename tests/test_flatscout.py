@@ -260,7 +260,7 @@ class CLITests(unittest.TestCase):
             self.assertEqual(draft.returncode, 0, draft.stderr)
             self.assertIn("Antropi Robotics", draft.stdout)
             self.assertIn("https://example.org/rental/1", draft.stdout)
-            self.assertIn("employees who rotate", draft.stdout)
+            self.assertIn("company guest accommodation", draft.stdout)
             self.assertNotIn("SYNTHETIC TITLE", draft.stdout)
             for command in (("draft", "2"), ("draft", "1", "--campaign", "hsr_personal")):
                 self.assertEqual(self.run_cli(db, *command).returncode, 2)

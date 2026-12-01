@@ -1,6 +1,6 @@
 # FlatScout AI
 
-A local Python backend for finding a suitable rental flat quickly. Milestone 1 is implemented: two configurable campaigns, validated JSON ingestion, SQLite persistence, conservative deduplication, explainable matching, and table/JSON/CSV review. A small local n8n workflow invokes noninteractive Codex discovery through an authenticated localhost adapter. No frontend, separately billed model API or sending capability is required.
+A local Python backend for finding and following up on rental properties. Two campaigns share validated JSON ingestion, SQLite persistence, deduplication and ranking. Local n8n invokes noninteractive Codex discovery. The existing Hermes Telegram bot delivers property cards and provides a phone interface for reviewing and approving inquiries.
 
 Peenya company accommodation for Antropi Robotics is the initial priority, with a monthly rent cap of ₹30,000. HSR Layout personal accommodation has its own campaign, communication identity and review state. Peenya’s nearby localities are provisional search areas. Set a deposit limit or furnishing preference in the campaign file when those become requirements.
 
@@ -51,7 +51,7 @@ In VS Code, install the recommended **SQLite Viewer** extension and open `data/f
 
 ## Prepare an inquiry
 
-Pick an ID from `list` and run `draft ID`. The draft includes the source link and any advertised contact channels, followed by a message you can copy after reviewing the listing. The Peenya draft asks about rotating occupancy when permission remains unknown. Open the original listing to choose how to make contact. The command only prints a draft. You decide whether to send it.
+Pick a listing ID from `list`. `draft ID` previews a message. To save a draft and track outreach, use `outreach queue LISTING_ID`, then `outreach show INQUIRY_ID`. Approval saves the exact draft. For portal inquiries, use the listing's contact action and record delivery after it succeeds. [Telegram and outreach setup](workflows/hermes/README.md)
 
 ## Agent discovery workflow
 
@@ -97,8 +97,8 @@ The core architecture is `research worker → JSON → Pydantic → Python/SQLit
 
 - Source platform + listing ID, or a normalized URL, identifies an existing record. The platform is normalized to the source URL hostname (without `www.`), so different agent brand labels do not create new identities. URL normalization removes fragments, trailing slashes and known tracking parameters; meaningful query parameters and path case remain intact. Distinct source IDs conflicting with the same URL cause a batch rollback for manual review.
 - Shared contacts, equal locality/BHK/rent, and equal normalized descriptions flag possible duplicates. They never auto-merge. Cross-platform duplicates may remain separate pending review.
-- Repeated submissions preserve the first listing facts and discovery time. Different submissions for the same identity are kept as observations (`get ID`); they do **not** silently replace prices, permission, publication time or availability. `updated_at` changes only when new evidence is stored. Manual fact reconciliation/update tooling is a later step. Check observations before relying on an old record.
-- A property can be evaluated against multiple campaigns without duplicating its record. Campaign status is stored independently; no status-edit UI is implemented yet. Qualification and freshness are computed at read time so changing preferences or aging listings do not leave stale scores.
+- Repeated submissions preserve the original facts and discovery time. Changed submissions are kept as observations (`get ID`). A reviewed reply can update the current facts while preserving the originals and the reply reference.
+- A property can be evaluated against multiple campaigns without duplicating its record. Use `review ID shortlisted` or `review ID rejected` to save a decision for the selected campaign. Qualification and freshness are computed at read time.
 - Wrong locality/BHK, configured budget/deposit/furnishing mismatches, unavailable properties and explicit company refusal are excluded. Shared/wanted/discussion posts are excluded; unknown listing classification is held for review and hidden from the default offer list. Missing facts produce questions, not invented positives or negatives.
 - Matching locality and accepted BHK each earn 10 points. A direct owner earns 3 points when the campaign prefers owners. A known publication date earns 5 points within 7 days or 2 points within 30 days. Rotating employee permission affects eligibility and inquiry questions. Scores tie by known publication time, then by listing ID.
 - `qualified` means no current questions remain; `inquiry` means a relevant entire-flat offer needs clarification; `review` means offer classification is unknown; `excluded` means a known mismatch. Default output includes qualified/inquiry offers. None implies that an external message was sent.
@@ -111,4 +111,4 @@ The 1 December 2026 Peenya run is recorded in ignored `data/discovery-2026-12-01
 
 The initial ten-lead manual research run is complete. n8n was then verified running Codex web search without a manual agent prompt, and a separate synthetic execution verified the Claude Chrome handoff. See `data/automation-proof.md` and `data/browser-validation-2026-12-01.md` for the local results. The discovery adapter must be running when n8n triggers a workflow. Persistent supervision and scheduling are still pending.
 
-Before routine runs, confirm the commute area and any deposit or furnishing requirements. Scheduling comes after a successful manual end-to-end test and selection of an approved always-on host. Run history currently uses per-run local files. Recording contact attempts and replies is the next outreach step. Automated Instagram discovery, broker-only contacts, Telegram and multimodal ingestion remain later milestones.
+Before routine runs, confirm the commute destination and any deposit or furnishing requirements. The local run history uses per-run files. An approved always-on host and cadence are needed for scheduling. New-lead notifications, unattended social discovery, and automatic reply monitoring are pending.

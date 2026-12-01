@@ -9,7 +9,9 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from . import outreach
 from .database import connect, get_campaign, get_listing, ingest, init_campaigns, list_listings
+from .mobile import Intel, property_card, save_intel
 from .models import Campaign, Listing
 
 
@@ -35,25 +37,38 @@ def csv_cell(value):
 
 def print_inquiry(connection, campaign_id, listing_id):
     campaign = get_campaign(connection, campaign_id)
-    row = next((row for row in list_listings(connection, campaign_id) if row["id"] == listing_id), None)
-    if row is None:
-        raise ValueError(f"Listing {listing_id} is not on the {campaign_id} shortlist")
-
+    row = outreach.offer(connection, campaign_id, listing_id)
     print(f"Source: {row['source_url']}")
     if row["contact_channels"]:
         print("Advertised contact: " + json.dumps(row["contact_channels"]))
-    property_type = f"{row['bhk']} BHK rental" if row["bhk"] is not None else "rental"
-    greeting = f"Hi, I'm with {campaign.communication_identity}. We're" if campaign.data_scope == "company" else "Hi, I'm"
-    print(f"\n{greeting} interested in the {property_type} you advertised.")
-    print("Is it still available? Could you confirm the monthly rent, deposit, furnishing, "
-          "and any maintenance or brokerage charges?")
-    if campaign.requires_company_permission and row["company_accommodation"] is None:
-        print("Would you allow us to use the flat as guest accommodation for employees who rotate in and out?")
-    print("Thanks!")
+    print("\n" + outreach.inquiry_body(campaign, row))
+
+
+def manage_outreach(connection, args):
+    campaign, ident = args.campaign, args.id
+    match args.action:
+        case "queue":
+            return outreach.queue(connection, campaign, ident, args.email)
+        case "show":
+            record = outreach.inquiry(connection, campaign, ident)
+            record["replies"] = [json.loads(row["data"]) for row in connection.execute(
+                "SELECT data FROM outreach_replies WHERE outreach_id=? ORDER BY recorded_at", (ident,))]
+            return record
+        case "approve":
+            return outreach.approve(connection, campaign, ident)
+        case "record-send":
+            return outreach.record_manual_send(connection, campaign, ident, args.reference)
+        case "send-email":
+            return outreach.send_email(connection, campaign, ident)
+        case "opt-out":
+            return outreach.opt_out(connection, campaign, ident)
+        case "reply":
+            added = outreach.record_reply(connection, campaign, ident, outreach.Reply.model_validate(read_json(args.file)))
+            return {"inquiry_id": ident, "reply_recorded": added}
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="FlatScout: local rental discovery, no automated outreach")
+    parser = argparse.ArgumentParser(description="FlatScout: local rental discovery and approved outreach")
     parser.add_argument("--db", type=Path, default=Path(os.getenv("FLATSCOUT_DB", "data/flatscout.sqlite3")))
     commands = parser.add_subparsers(dest="command", required=True)
     init = commands.add_parser("init", help="Initialize DB or reload campaign JSON; preserve listings")
@@ -69,6 +84,28 @@ def main(argv=None):
     draft = commands.add_parser("draft", help="Prepare an inquiry for a shortlisted listing")
     draft.add_argument("id", type=int)
     draft.add_argument("--campaign", default="peenya_company")
+    card = commands.add_parser("card", help="Print a source-linked mobile property card")
+    enrich = commands.add_parser("enrich", help="Save reviewed property evidence and media links")
+    review = commands.add_parser("review", help="Shortlist or reject a saved property")
+    for command in (card, enrich, review):
+        command.add_argument("id", type=int)
+        command.add_argument("--campaign", default="peenya_company")
+    card.add_argument("--destination", help="Optional destination for Google Maps directions")
+    card.add_argument("--telegram", action="store_true", help="Use compact HTML links for Telegram")
+    enrich.add_argument("file")
+    review.add_argument("status", choices=("shortlisted", "rejected"))
+    outreach_parser = commands.add_parser("outreach", help="Manage inquiry approval, contact and replies")
+    actions = outreach_parser.add_subparsers(dest="action", required=True)
+    for action in ("queue", "show", "approve", "record-send", "send-email", "opt-out", "reply"):
+        action_parser = actions.add_parser(action)
+        action_parser.add_argument("id", type=int, help="Listing ID for queue, inquiry ID for other actions")
+        action_parser.add_argument("--campaign", default="peenya_company")
+        if action == "queue":
+            action_parser.add_argument("--email", help="Exact advertised email. Omit for manual handoff.")
+        elif action == "record-send":
+            action_parser.add_argument("reference", help="Reported portal confirmation or delivery reference")
+        elif action == "reply":
+            action_parser.add_argument("file", help="Reviewed structured reply JSON")
     listings = commands.add_parser("list", help="Rank relevant offers and show open questions")
     listings.add_argument("--campaign", default="peenya_company")
     listings.add_argument("--all", action="store_true", help="Include excluded/review/rejected records")
@@ -105,6 +142,20 @@ def main(argv=None):
                 print_json(get_listing(connection, args.id))
             elif args.command == "draft":
                 print_inquiry(connection, args.campaign, args.id)
+            elif args.command == "card":
+                print(property_card(connection, args.campaign, args.id, args.destination, telegram=args.telegram))
+            elif args.command == "enrich":
+                save_intel(connection, args.campaign, args.id, Intel.model_validate(read_json(args.file)))
+                print_json({"listing_id": args.id, "enriched": True})
+            elif args.command == "review":
+                with connection:
+                    result = connection.execute("UPDATE campaign_listings SET status=? WHERE campaign_id=? AND listing_id=?",
+                                                (args.status, args.campaign, args.id))
+                    if not result.rowcount:
+                        raise ValueError("Unknown listing for this campaign")
+                print_json({"campaign": args.campaign, "listing_id": args.id, "status": args.status})
+            elif args.command == "outreach":
+                print_json(manage_outreach(connection, args))
             elif args.command == "list":
                 rows = list_listings(connection, args.campaign, include_all=args.all)
                 if args.format == "json":

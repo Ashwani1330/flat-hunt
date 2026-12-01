@@ -37,6 +37,35 @@ CREATE TABLE IF NOT EXISTS campaign_listings (
         CHECK(status IN ('new', 'shortlisted', 'rejected')),
     PRIMARY KEY(campaign_id, listing_id)
 );
+CREATE TABLE IF NOT EXISTS property_intel (
+    listing_id INTEGER PRIMARY KEY REFERENCES listings(id),
+    data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS outreach (
+    id INTEGER PRIMARY KEY,
+    campaign_id TEXT NOT NULL,
+    listing_id INTEGER NOT NULL,
+    channel TEXT NOT NULL CHECK(channel IN ('manual', 'email')),
+    recipient TEXT NOT NULL,
+    body TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('pending', 'approved', 'sending', 'sent', 'delivery_unknown', 'opted_out')),
+    created_at TEXT NOT NULL,
+    approved_at TEXT,
+    attempted_at TEXT,
+    sent_at TEXT,
+    delivery_reference TEXT,
+    UNIQUE(campaign_id, listing_id),
+    FOREIGN KEY(campaign_id, listing_id) REFERENCES campaign_listings(campaign_id, listing_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS outreach_email_recipient ON outreach(campaign_id, recipient) WHERE channel='email';
+CREATE TABLE IF NOT EXISTS outreach_replies (
+    outreach_id INTEGER NOT NULL REFERENCES outreach(id),
+    source_reference TEXT NOT NULL,
+    state TEXT NOT NULL,
+    data TEXT NOT NULL,
+    recorded_at TEXT NOT NULL,
+    PRIMARY KEY(outreach_id, source_reference)
+);
 """
 
 
