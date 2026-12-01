@@ -1,0 +1,5 @@
+name: flatscout-company
+version: 0.1.0
+description: Company-only Peenya property commands
+provides_hooks:
+  - pre_gateway_dispatch

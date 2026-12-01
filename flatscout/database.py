@@ -41,6 +41,12 @@ CREATE TABLE IF NOT EXISTS property_intel (
     listing_id INTEGER PRIMARY KEY REFERENCES listings(id),
     data TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS brokers (
+    id INTEGER PRIMARY KEY,
+    identity TEXT NOT NULL UNIQUE,
+    data TEXT NOT NULL,
+    discovered_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS outreach (
     id INTEGER PRIMARY KEY,
     campaign_id TEXT NOT NULL,
@@ -58,6 +64,17 @@ CREATE TABLE IF NOT EXISTS outreach (
     FOREIGN KEY(campaign_id, listing_id) REFERENCES campaign_listings(campaign_id, listing_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS outreach_email_recipient ON outreach(campaign_id, recipient) WHERE channel='email';
+CREATE UNIQUE INDEX IF NOT EXISTS outreach_phone_recipient ON outreach(campaign_id, recipient)
+    WHERE channel='manual' AND recipient LIKE '+91%';
+CREATE TABLE IF NOT EXISTS outreach_review (
+    outreach_id INTEGER PRIMARY KEY REFERENCES outreach(id),
+    approved_digest TEXT,
+    hold TEXT CHECK(hold IN ('deferred', 'rejected')),
+    contact_method TEXT CHECK(contact_method IN ('manual', 'phone', 'email'))
+);
+CREATE TABLE IF NOT EXISTS outreach_paused (
+    campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id)
+);
 CREATE TABLE IF NOT EXISTS outreach_replies (
     outreach_id INTEGER NOT NULL REFERENCES outreach(id),
     source_reference TEXT NOT NULL,
@@ -65,6 +82,31 @@ CREATE TABLE IF NOT EXISTS outreach_replies (
     data TEXT NOT NULL,
     recorded_at TEXT NOT NULL,
     PRIMARY KEY(outreach_id, source_reference)
+);
+CREATE TABLE IF NOT EXISTS company_notifications (
+    chat_id INTEGER NOT NULL,
+    listing_id INTEGER NOT NULL REFERENCES listings(id),
+    message_id INTEGER,
+    PRIMARY KEY(chat_id, listing_id)
+);
+CREATE TABLE IF NOT EXISTS company_reply_notifications (
+    chat_id INTEGER NOT NULL,
+    listing_id INTEGER NOT NULL REFERENCES listings(id),
+    event TEXT NOT NULL CHECK(event IN ('positive_reply', 'visit_requested')),
+    message_id INTEGER,
+    PRIMARY KEY(chat_id, listing_id, event)
+);
+CREATE TABLE IF NOT EXISTS company_submissions (
+    url TEXT PRIMARY KEY,
+    sender_id INTEGER NOT NULL,
+    submitted_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS company_feedback (
+    listing_id INTEGER NOT NULL REFERENCES listings(id),
+    sender_id INTEGER NOT NULL,
+    note TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(listing_id, sender_id)
 );
 """
 

@@ -10,9 +10,11 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from . import outreach
+from .brokers import broker_queue
 from .database import connect, get_campaign, get_listing, ingest, init_campaigns, list_listings
 from .mobile import Intel, property_card, save_intel
 from .models import Campaign, Listing
+from .status import operational_status
 
 
 def read_json(path):
@@ -45,19 +47,33 @@ def print_inquiry(connection, campaign_id, listing_id):
 
 
 def manage_outreach(connection, args):
-    campaign, ident = args.campaign, args.id
+    campaign, ident = args.campaign, getattr(args, "id", None)
     match args.action:
         case "queue":
-            return outreach.queue(connection, campaign, ident, args.email)
+            return outreach.queue(connection, campaign, ident, args.email, args.phone)
         case "show":
             record = outreach.inquiry(connection, campaign, ident)
             record["replies"] = [json.loads(row["data"]) for row in connection.execute(
                 "SELECT data FROM outreach_replies WHERE outreach_id=? ORDER BY recorded_at", (ident,))]
+            if record["replies"] and record["replies"][-1]["state"] == "needs_info":
+                record["suggested_follow_up"] = outreach.clarification_body(get_campaign(connection, campaign),
+                                                                           record["replies"][-1])
             return record
+        case "list":
+            rows = connection.execute("SELECT id FROM outreach WHERE campaign_id=? ORDER BY id DESC LIMIT 20", (campaign,))
+            return [outreach.inquiry(connection, campaign, row["id"]) for row in rows]
         case "approve":
-            return outreach.approve(connection, campaign, ident)
+            return outreach.approve(connection, campaign, ident, args.review_code)
+        case "edit":
+            body = sys.stdin.read() if args.file == "-" else Path(args.file).read_text()
+            return outreach.review_change(connection, campaign, ident, args.action, body,
+                                          email=args.email, phone=args.phone, portal=args.portal)
+        case "defer" | "reject" | "reopen":
+            return outreach.review_change(connection, campaign, ident, args.action)
+        case "pause" | "unpause":
+            return outreach.set_paused(connection, campaign, args.action == "pause")
         case "record-send":
-            return outreach.record_manual_send(connection, campaign, ident, args.reference)
+            return outreach.record_manual_send(connection, campaign, ident, args.reference, args.method)
         case "send-email":
             return outreach.send_email(connection, campaign, ident)
         case "opt-out":
@@ -96,20 +112,35 @@ def main(argv=None):
     review.add_argument("status", choices=("shortlisted", "rejected"))
     outreach_parser = commands.add_parser("outreach", help="Manage inquiry approval, contact and replies")
     actions = outreach_parser.add_subparsers(dest="action", required=True)
-    for action in ("queue", "show", "approve", "record-send", "send-email", "opt-out", "reply"):
+    for action in ("queue", "show", "list", "approve", "edit", "defer", "reject", "reopen", "pause", "unpause",
+                   "record-send", "send-email", "opt-out", "reply"):
         action_parser = actions.add_parser(action)
-        action_parser.add_argument("id", type=int, help="Listing ID for queue, inquiry ID for other actions")
+        if action not in ("list", "pause", "unpause"):
+            action_parser.add_argument("id", type=int, help="Listing ID for queue, inquiry ID for other actions")
         action_parser.add_argument("--campaign", default="peenya_company")
-        if action == "queue":
-            action_parser.add_argument("--email", help="Exact advertised email. Omit for manual handoff.")
-        elif action == "record-send":
+        if action in ("queue", "edit"):
+            delivery = action_parser.add_mutually_exclusive_group()
+            delivery.add_argument("--email", help="Exact advertised email")
+            delivery.add_argument("--phone", help="Exact advertised phone for a manual call")
+            if action == "edit":
+                delivery.add_argument("--portal", action="store_true", help="Use the original listing's contact route")
+        if action == "record-send":
             action_parser.add_argument("reference", help="Reported portal confirmation or delivery reference")
+            action_parser.add_argument("--method", choices=("manual", "phone"), default="manual")
+        elif action == "approve":
+            action_parser.add_argument("review_code", help="Review code printed for the exact draft")
+        elif action == "edit":
+            action_parser.add_argument("file", help="Revised message text file, or '-' for stdin")
         elif action == "reply":
             action_parser.add_argument("file", help="Reviewed structured reply JSON")
     listings = commands.add_parser("list", help="Rank relevant offers and show open questions")
     listings.add_argument("--campaign", default="peenya_company")
     listings.add_argument("--all", action="store_true", help="Include excluded/review/rejected records")
     listings.add_argument("--format", choices=("table", "json", "csv"), default="table")
+    commands.add_parser("brokers", help="Print the Peenya broker queue and suggested inquiries")
+    status = commands.add_parser("status", help="Show discovery schedule, recent runs and outreach status")
+    status.add_argument("--campaign", default="peenya_company")
+    status.add_argument("--n8n-db", type=Path, default=Path("data/n8n/database.sqlite"))
     args = parser.parse_args(argv)
     try:
         if args.command == "schema":
@@ -156,6 +187,10 @@ def main(argv=None):
                 print_json({"campaign": args.campaign, "listing_id": args.id, "status": args.status})
             elif args.command == "outreach":
                 print_json(manage_outreach(connection, args))
+            elif args.command == "brokers":
+                print_json(broker_queue(connection, get_campaign(connection, "peenya_company")))
+            elif args.command == "status":
+                print_json(operational_status(connection, args.db, args.campaign, args.n8n_db))
             elif args.command == "list":
                 rows = list_listings(connection, args.campaign, include_all=args.all)
                 if args.format == "json":

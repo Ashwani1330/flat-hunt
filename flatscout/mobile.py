@@ -77,13 +77,21 @@ def place_links(row, intel, destination):
     return links
 
 
-def property_card(connection, campaign_id, listing_id, destination=None, *, telegram=False):
+def property_card(connection, campaign_id, listing_id, destination=None, *, telegram=False, group=False):
     campaign = get_campaign(connection, campaign_id)
     row = offer(connection, campaign_id, listing_id, include_all=True)
     record = connection.execute("SELECT data FROM property_intel WHERE listing_id=?", (listing_id,)).fetchone()
     intel = Intel.model_validate_json(record["data"]) if record else None
-    inquiry = connection.execute("SELECT id,state FROM outreach WHERE campaign_id=? AND listing_id=?",
-                                 (campaign_id, listing_id)).fetchone()
+    inquiry = connection.execute("""
+        SELECT o.id, CASE
+            WHEN o.state='pending' AND r.hold IS NOT NULL THEN r.hold
+            WHEN o.state='approved' AND r.approved_digest IS NULL THEN 'needs review'
+            WHEN o.state='sent' AND r.contact_method='phone' THEN 'manually called'
+            WHEN o.state='sent' AND r.contact_method='manual' THEN 'manually contacted'
+            ELSE o.state END AS state
+        FROM outreach o LEFT JOIN outreach_review r ON r.outreach_id=o.id
+        WHERE o.campaign_id=? AND o.listing_id=?
+    """, (campaign_id, listing_id)).fetchone()
     reply = connection.execute("SELECT state FROM outreach_replies WHERE outreach_id=? ORDER BY recorded_at DESC LIMIT 1",
                                (inquiry["id"],)).fetchone() if inquiry else None
 
@@ -102,23 +110,32 @@ def property_card(connection, campaign_id, listing_id, destination=None, *, tele
              f"Deposit {price('deposit')} · Maintenance {price('maintenance')} · Brokerage {price('brokerage')}",
              f"Furnishing: {clean(row['furnishing'] or 'unknown').replace('_', ' ')}",
              f"Published: {published_text} · Found: {row['discovered_at'][:10]} · Availability: {row['status']}",
-             f"Contact: {clean(row['contact_name'] or row['contact_type'])} · Review: {row['campaign_status']}",
+             f"Contact: {clean((None if group else row['contact_name']) or row['contact_type'])} · Review: {row['campaign_status']}",
              f"Outreach: {status}" + (f" · Reply: {reply['state'].replace('_', ' ')}" if reply else ""), ""]
-    if row["contact_channels"]:
+    if row["contact_channels"] and not group:
         lines.append("Advertised contact: " + ", ".join(clean(channel, 100) for channel in row["contact_channels"][:2]))
-    links = [("Original listing / contact", row["source_url"]), *place_links(row, intel, destination)]
+    links = [("Original listing / photos" if group else "Original listing / contact", row["source_url"]),
+             *place_links(row, intel, destination)]
     if intel:
-        links.extend((clean(link.label), link.url) for link in intel.media if not telegram or link.kind != "photo")
-        for label, items in (("Nearby (source-reported)", intel.nearby), ("Concerns to check", intel.concerns),
-                             ("AI photo observations", intel.observations)):
-            if items:
-                lines.append(f"{label}: " + "; ".join(clean(item, 150) for item in items))
-        lines.append(f"Enrichment evidence: {clean(intel.evidence, 260)}")
+        links.extend((clean(link.label), link.url) for link in intel.media
+                     if not (telegram or group) or link.kind != "photo")
+        if not group:
+            for label, items in (("Nearby (source-reported)", intel.nearby), ("Concerns to check", intel.concerns),
+                                 ("AI photo observations", intel.observations)):
+                if items:
+                    lines.append(f"{label}: " + "; ".join(clean(item, 150) for item in items))
+            lines.append(f"Enrichment evidence: {clean(intel.evidence, 260)}")
     lines.append("")
     if telegram:
         links = [(label, safe_link(url)) for label, url in links]
         taps = " · ".join(f'<a href="{escape(url)}">{escape(label)}</a>'
                           for label, url in links if url != "link withheld")
         return "\n".join([*(escape(line) for line in lines), taps])
+    if group:
+        for label, url in links:
+            link = safe_link(url).replace("(", "%28").replace(")", "%29")
+            if link != "link withheld":
+                lines.append(f"[{label.replace('[', '').replace(']', '')}]({link})")
+        return "\n".join(lines)
     lines.extend(f"{label}: {safe_link(url)}" for label, url in links)
     return "\n".join(lines)

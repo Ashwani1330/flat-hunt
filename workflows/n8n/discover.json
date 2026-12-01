@@ -1,6 +1,6 @@
 {
   "id": "flatscoutPeenyaDiscovery",
-  "name": "FlatScout — Peenya discovery (manual proof)",
+  "name": "FlatScout — Peenya property discovery",
   "active": false,
   "nodes": [
     {
@@ -12,11 +12,22 @@
       "parameters": {}
     },
     {
+      "id": "schedule",
+      "name": "Every 2 hours, 8 AM to 10 PM IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 160],
+      "parameters": {"rule": {"interval": [{"field": "cronExpression", "expression": "0 8-22/2 * * *"}]}}
+    },
+    {
       "id": "discover",
       "name": "Discover, validate, save and shortlist",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [260, 0],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
       "parameters": {
         "method": "POST",
         "url": "http://127.0.0.1:8765/discover",
@@ -24,7 +35,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\"campaign\":\"peenya_company\",\"limit\":5}",
+        "jsonBody": "={{ JSON.stringify({campaign: 'peenya_company', limit: 5, request_key: String($execution.id)}) }}",
         "options": {"timeout": 270000}
       },
       "credentials": {
@@ -33,8 +44,9 @@
     }
   ],
   "connections": {
-    "Run discovery": {"main": [[{"node": "Discover, validate, save and shortlist", "type": "main", "index": 0}]]}
+    "Run discovery": {"main": [[{"node": "Discover, validate, save and shortlist", "type": "main", "index": 0}]]},
+    "Every 2 hours, 8 AM to 10 PM IST": {"main": [[{"node": "Discover, validate, save and shortlist", "type": "main", "index": 0}]]}
   },
-  "settings": {"executionOrder": "v1", "executionTimeout": 300, "saveManualExecutions": true},
+  "settings": {"timezone": "Asia/Kolkata", "executionOrder": "v1", "executionTimeout": 300, "saveManualExecutions": true, "saveDataErrorExecution": "all", "saveDataSuccessExecution": "all"},
   "pinData": {}
 }

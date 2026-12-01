@@ -1,6 +1,7 @@
 name: flatscout
 services:
   n8n:
+    restart: unless-stopped
     image: docker.n8n.io/n8nio/n8n:3.4.1@sha256:95f4fabd308669b35761ccf5b0d0a63526da06135e7e44d19d14694dbfd340be
     # Local Linux proof: reach the host worker without an exposed bridge service.
     network_mode: host
