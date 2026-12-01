@@ -13,11 +13,11 @@
     },
     {
       "id": "schedule",
-      "name": "Every 2 hours, 8 AM to 10 PM IST",
+      "name": "Daily at noon and 2 PM IST",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [0, 160],
-      "parameters": {"rule": {"interval": [{"field": "cronExpression", "expression": "0 8-22/2 * * *"}]}}
+      "parameters": {"rule": {"interval": [{"field": "cronExpression", "expression": "0 12,14 * * *"}]}}
     },
     {
       "id": "discover",
@@ -45,7 +45,7 @@
   ],
   "connections": {
     "Run discovery": {"main": [[{"node": "Discover, validate, save and shortlist", "type": "main", "index": 0}]]},
-    "Every 2 hours, 8 AM to 10 PM IST": {"main": [[{"node": "Discover, validate, save and shortlist", "type": "main", "index": 0}]]}
+    "Daily at noon and 2 PM IST": {"main": [[{"node": "Discover, validate, save and shortlist", "type": "main", "index": 0}]]}
   },
   "settings": {"timezone": "Asia/Kolkata", "executionOrder": "v1", "executionTimeout": 300, "saveManualExecutions": true, "saveDataErrorExecution": "all", "saveDataSuccessExecution": "all"},
   "pinData": {}

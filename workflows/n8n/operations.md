@@ -4,7 +4,7 @@
 
 | Workflow | Pilot schedule (IST) | Database |
 | --- | --- | --- |
-| Peenya property discovery | Every two hours, 8 AM through 10 PM. Up to five candidates. | `data/flatscout.sqlite3` |
+| Peenya property discovery | Daily at noon and 2 PM. Up to five candidates per run. | `data/flatscout.sqlite3` |
 | Peenya broker discovery | Daily at 9:15 AM. Up to five brokers. | `data/flatscout.sqlite3` |
 | HSR property discovery | Imported and unpublished. The editable default is 11 AM daily. | `data/personal.sqlite3` |
 
