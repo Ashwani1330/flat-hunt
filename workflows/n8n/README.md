@@ -41,7 +41,7 @@ The worker listens on `127.0.0.1:8765` with bearer authentication. Keep that ter
 
 ## Trigger and review
 
-Open the imported **FlatScout — Peenya discovery (manual proof)** workflow and click **Execute Workflow**. Its second node's output contains counts, limitations, and a shortlist with source links, reasons and unanswered questions. The workflow intentionally requests **one** offer for the first automated proof; edit `limit` in its JSON body up to ten for later runs. This is separate from the capped ten-lead manual development sample. To change campaigns, use an existing active campaign ID.
+Open the imported **FlatScout — Peenya discovery (manual proof)** workflow and click **Execute Workflow**. Its second node's output contains counts, limitations, and a shortlist with source links, reasons and unanswered questions. The workflow requests up to **five** candidates per run. Edit `limit` in its JSON body to choose a value from one to ten. A run may return fewer candidates if the evidence supports fewer offers. To change campaigns, use an existing active campaign ID.
 
 The same imported workflow can be triggered without the editor:
 
@@ -51,7 +51,7 @@ docker compose -f workflows/n8n/compose.yaml exec -T -e N8N_RUNNERS_BROKER_PORT=
 
 A separate task-broker port prevents the execution CLI from conflicting with the running editor's broker. No schedule is published yet. Manual execution must work first; adding a Schedule Trigger is the next orchestration step, after choosing the always-on approved host and frequency. No approval-free outreach exists.
 
-Run directories under `data/runs/` contain `run.json` with status, counts, elapsed seconds, web tool calls and token usage when emitted, plus `events.jsonl`, `findings.json`, worker stderr and `shortlist.json`. Failures keep their artifacts and return a non-success HTTP status. Invalid batches never partially ingest. Repeated source records are deduplicated, with changed facts stored as observations. A completed search with no supported offers can return an empty result. A response with no recorded web call fails the run. The prompt asks for at most three focused queries and two detail pages to limit context growth.
+Run directories under `data/runs/` contain `run.json` with status, counts, elapsed seconds, web tool calls and token usage when emitted, plus `events.jsonl`, `findings.json`, worker stderr and `shortlist.json`. Failures keep their artifacts and return a non-success HTTP status. Invalid batches never partially ingest. Repeated source records are deduplicated, with changed facts stored as observations. A completed search with no supported offers can return an empty result. A response with no recorded web call fails the run. The prompt asks for at most three focused queries and caps detail pages at the candidate limit, with room for two detail pages when looking for a single candidate.
 
 The worker has shell, apps, plugins, memories, permission requests and subagent delegation disabled for that invocation. It runs in an isolated temporary working directory in a read-only sandbox; the parent Python process alone validates/persists data. Account configuration and managed policies still apply. Jobs have a 240-second platform timeout with five seconds to terminate child processes; HTTP/n8n timeouts are longer. Concurrent discoveries against the same database are rejected instead of accumulating billable agent jobs. Automatic retries are deliberately off for this first proof.
 

@@ -24,7 +24,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\"campaign\":\"peenya_company\",\"limit\":1}",
+        "jsonBody": "{\"campaign\":\"peenya_company\",\"limit\":5}",
         "options": {"timeout": 270000}
       },
       "credentials": {

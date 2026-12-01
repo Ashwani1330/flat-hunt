@@ -74,7 +74,7 @@ def discover(db_path: Path, campaign_id: str, limit: int):
                 "You are FlatScout's discovery worker, not a developer. Use live web search to discover "
                 f"at most {limit} genuine entire-flat rental offer(s) for this campaign:\n"
                 + campaign.model_dump_json() + "\n"
-                "Use at most three focused web queries and inspect at most two linked offer pages. "
+                f"Use at most three focused web queries and inspect at most {max(2, limit)} linked offer pages. "
                 "Prefer recent individually linked rentals from NoBroker, Housing.com, MagicBricks, "
                 "99acres or local property sites, where permitted. Leave Instagram and Reddit to assisted review. "
                 "Use web tools only. Do not run commands, read local files, modify files, invoke other "
