@@ -2,12 +2,7 @@
 
 Local rental discovery, shortlisting and approved inquiries. Python 3.12, Pydantic and SQLite.
 
-Two independent search campaigns:
-
-- **Peenya:** Antropi Robotics guest accommodation for rotating employees. 1–2 BHK, up to ₹30,000/month.
-- **HSR Layout:** personal accommodation. 1–2 BHK, owner listings preferred.
-
-Preferences live in [`campaigns/`](campaigns/).
+Search areas, budgets and occupancy requirements are configured per campaign in [`campaigns/`](campaigns/).
 
 ## Architecture
 
@@ -43,7 +38,7 @@ From the repository root, with Python 3.12 and uv installed:
 ```fish
 uv sync --locked
 uv run python -m flatscout init
-uv run python -m flatscout list --campaign peenya_company
+uv run python -m flatscout list
 ```
 
 Edit the campaign JSON and rerun `init` to reload preferences while preserving listings and review state. The default database is `data/flatscout.sqlite3`.
@@ -63,6 +58,6 @@ uv run python -m unittest discover -s tests -v
 
 ## Current limits
 
-The Peenya schedule has run hands-free through n8n, Codex web discovery, SQLite and the private company Telegram group. The laptop must be running and reachable for scheduled jobs. Authenticated property-site automation and Chrome operation without a live desktop remain unverified.
+Scheduled discovery has been verified through n8n, Codex web search, SQLite and Telegram delivery. The host must be running and reachable for scheduled jobs. Authenticated property-site automation and Chrome operation without a live desktop remain unverified.
 
-Availability and rotating-employee permission need confirmation. Contacting owners or brokers requires your approval. Real listings, contacts and run artifacts stay in ignored storage; use separate database paths and approved access contexts for private company and personal data.
+Availability and occupancy requirements need confirmation. Contacting owners or brokers requires your approval. Real listings, contacts and run artifacts stay in ignored storage; use separate database paths and access contexts for private campaigns.
