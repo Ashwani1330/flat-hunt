@@ -2,6 +2,8 @@
 
 n8n continues to run discovery. FlatScout stores the listings, enrichment and inquiry history. Hermes uses the existing Telegram gateway and calls the local FlatScout CLI. Keep the gateway active and the checkout and virtual environment available on the laptop.
 
+[Private Peenya group pilot](company-group.md)
+
 Install `flatscout/SKILL.md` as `~/.hermes/skills/flatscout/SKILL.md`, replacing `{{FLATSCOUT_ROOT}}` with the absolute checkout path. If an existing Hermes Telegram session does not recognize `/flatscout`, send `/reload-skills` in that chat. Keep the bot's destination limited to the intended private chat. [Hermes skills](https://hermes-agent.nousresearch.com/docs/guides/work-with-skills)
 
 ## Review from your phone
@@ -28,8 +30,8 @@ This command sends the card text. The test album was sent separately through Tel
 
 Run `init` on existing databases once to add the outreach and enrichment tables.
 
-1. Queue an inquiry. Hermes shows its exact text, destination and inquiry ID.
-2. After review, send `/flatscout approve Peenya inquiry 7` with your actual campaign and inquiry ID. FlatScout saves the approval time and keeps the draft available to copy.
+1. Ask private Hermes to show an inquiry. It shows the recipient, channel, body, and review code. Discovery queues new eligible Peenya listings for review.
+2. After review, send `/flatscout approve Peenya inquiry 7 REVIEW_CODE` with the actual inquiry ID and displayed code. Editing the draft, channel or recipient requires another approval.
 3. Open the listing and use the portal's contact action. Tell Hermes the inquiry ID and confirmation after a successful send. `outreach record-send` stores that reference.
 4. Share the reply with Hermes and confirm the proposed record changes. `outreach reply INQUIRY_ID FILE` imports the reviewed details with a stable message reference and updates the existing listing. It preserves the original observations. The tests demonstrate this path against a temporary database using synthetic replies.
 
