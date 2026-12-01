@@ -1,0 +1,20 @@
+name: flatscout
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.4.1@sha256:95f4fabd308669b35761ccf5b0d0a63526da06135e7e44d19d14694dbfd340be
+    # Local Linux proof: reach the host worker without an exposed bridge service.
+    network_mode: host
+    environment:
+      N8N_LISTEN_ADDRESS: 127.0.0.1
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      GENERIC_TIMEZONE: Asia/Kolkata
+      TZ: Asia/Kolkata
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+    volumes:
+      - ../../data/n8n:/home/node/.n8n
+      - ./discover.json:/workflows/discover.json:ro
+      - ../../data/n8n-worker-credential.json:/run/flatscout-worker-credential.json:ro

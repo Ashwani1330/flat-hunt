@@ -1,0 +1,40 @@
+{
+  "id": "flatscoutPeenyaDiscovery",
+  "name": "FlatScout — Peenya discovery (manual proof)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "trigger",
+      "name": "Run discovery",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {}
+    },
+    {
+      "id": "discover",
+      "name": "Discover, validate, save and shortlist",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/discover",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"campaign\":\"peenya_company\",\"limit\":1}",
+        "options": {"timeout": 270000}
+      },
+      "credentials": {
+        "httpHeaderAuth": {"id": "flatscoutLocalWorker", "name": "FlatScout localhost worker"}
+      }
+    }
+  ],
+  "connections": {
+    "Run discovery": {"main": [[{"node": "Discover, validate, save and shortlist", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1", "executionTimeout": 300, "saveManualExecutions": true},
+  "pinData": {}
+}
